@@ -1,1 +1,47 @@
+# Publishes the page with a fresh copy of the ionosonde data every 15 minutes.
+# prop.kc2g.com does not let browser pages on other sites read its data,
+# so this workflow fetches it and serves it next to the page as stations.json.
+# Settings → Pages → Source must be set to "GitHub Actions".
+name: Deploy with fresh ionosonde data
 
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build site with fresh ionosonde data
+        run: |
+          mkdir -p _site
+          cp index.html README.md _site/
+          if curl -fsS --max-time 60 https://prop.kc2g.com/api/stations.json -o _site/stations.json \
+             && python3 -c "import json,sys; d=json.load(open('_site/stations.json')); sys.exit(0 if isinstance(d,list) and d else 1)"; then
+            echo "Ionosonde data fetched"
+          else
+            echo "Ionosonde fetch failed; the page will fall back to the model"
+            echo "[]" > _site/stations.json
+          fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
