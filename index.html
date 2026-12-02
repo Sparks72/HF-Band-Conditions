@@ -228,7 +228,7 @@ async function load(){
     fc:async()=>{const x=await get(SRC.fc[0],1),m=x.match(/^R1-R2\s+(\d+)%\s+(\d+)%\s+(\d+)%/m),r3=x.match(/^R3 or greater\s+(\d+)%/m);if(!m)throw new Error('format');return{r12:[+m[1],+m[2],+m[3]],r3:r3?+r3[1]:null}},
     wind:async()=>{const a=await get(SRC.wind[0]);return{v:+a[0].proton_speed,t:Date.parse(a[0].time_tag)}},
     mag:async()=>{const a=await get(SRC.mag[0]);return{bt:+a[0].bt,bz:+a[0].bz_gsm}},
-    iono:async()=>(await get(SRC.iono[0])).filter(s=>s&&s.station&&s.fof2>0).map(s=>{let lon=+s.station.longitude;if(lon>180)lon-=360;
+    iono:async()=>(await get('stations.json').then(a=>{if(!Array.isArray(a)||!a.length)throw 0;return a}).catch(()=>get(SRC.iono[0]))).filter(s=>s&&s.station&&s.fof2>0).map(s=>{let lon=+s.station.longitude;if(lon>180)lon-=360;
       return{name:s.station.name,code:s.station.code,lat:+s.station.latitude,lon,fof2:+s.fof2,mufd:s.mufd>0?+s.mufd:null,t:Date.parse(s.time),cs:+s.cs}})
   };
   const keys=Object.keys(jobs),res=await Promise.allSettled(keys.map(k=>jobs[k]()));
