@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Radio Weather</title>
+<!--
+  Radio Weather: HF conditions at a glance for 160 to 10 m, worked out for
+  your own locator. Live data from NOAA SWPC and the nearest ionosonde
+  (via prop.kc2g.com / GIRO). Runs in any modern browser; receive-only, it
+  never touches a radio. Written by Paul Harrison, DJ0CU / G4ADF.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0e0e10;--low:#131315;--card:#19191c;--high:#1f1f22;--bright:#2c2c2f;--sv:#252528;--on:#f2f0f3;--mute:#acaaae;--ghost:rgba(72,71,74,.35);--p:#5eb4ff;--pc:#2aa7ff;--onp:#003151;--good:#5fe0a0;--fair:#ffcf6b;--poor:#ff716c;--err:#ff716c}
+:root[data-mood=unsettled]{--p:#60c8f0;--pc:#3aa9d6}
+:root[data-mood=storm]{--p:#ff9f6b;--pc:#ff716c}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--on);font:15px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(60% 40% at 85% 0%,color-mix(in srgb,var(--pc) 22%,transparent),transparent 70%),radial-gradient(70% 22% at 30% -6%,rgba(95,224,160,.08),transparent 70%),var(--bg)}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.glass{background:color-mix(in srgb,var(--sv) 60%,transparent);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:inset 1px 1px 0 rgba(242,240,243,.10);border-radius:1rem}
+header{padding-block:clamp(24px,4vw,52px) 1.6rem;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1.4rem 2rem;align-items:end}
+.label{font-size:.6875rem;color:var(--mute);margin:0}
+h1{font:700 1.75rem/1.1 Manrope,sans-serif;margin:.3rem 0 0;letter-spacing:-.02em}
+.verdict{display:flex;align-items:baseline;gap:1rem;flex-wrap:wrap;margin-top:.5rem}
+.big{font:800 clamp(3.5rem,9vw,5.5rem)/.95 Manrope,sans-serif;letter-spacing:-.04em;background:linear-gradient(135deg,var(--p),var(--pc));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--mute);max-width:38ch}
+.ctl{display:grid;gap:.6rem;justify-items:end}
+.loc{display:flex;gap:.5rem;flex-wrap:wrap;justify-content:flex-end}
+.loc input{font:600 16px Inter,sans-serif;width:8.5rem;height:44px;padding:0 .9rem;color:var(--on);background:rgba(0,0,0,.4);border:1px solid rgba(72,71,74,.5);border-radius:.75rem;text-transform:uppercase}
+.loc input:focus{outline:none;border-color:rgba(21,164,255,.6)}
+.loc input[aria-invalid=true]{border-color:var(--err);color:var(--err)}
+.chips{display:flex;gap:.5rem;flex-wrap:wrap;justify-content:flex-end}
+.chip,.btn{font:600 .875rem Inter,sans-serif;color:var(--on);background:var(--high);border:0;border-radius:9999px;padding:0 1.1rem;height:44px;cursor:pointer}
+.chip:hover,.btn:hover{background:var(--bright)}
+.chip[aria-pressed=true]{background:var(--p);color:var(--onp)}
+.btn.ghost{background:color-mix(in srgb,var(--sv) 40%,transparent);box-shadow:inset 0 0 0 1px rgba(72,71,74,.4)}
+button:focus-visible,input:focus-visible{outline:1px solid rgba(21,164,255,.7);outline-offset:2px}
+.warn{margin:0 0 1rem;padding:.9rem 1.2rem;border-radius:1rem;background:color-mix(in srgb,var(--poor) 16%,var(--card));color:var(--on)}
+.lens{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(0,1fr);gap:1rem;padding:1rem;background:color-mix(in srgb,var(--low) 70%,transparent);border-radius:1.4rem}
+.panel{padding:1.4rem}
+.now{padding:1.4rem;margin-bottom:1rem}
+.nowhead{display:flex;justify-content:space-between;align-items:baseline;gap:.4rem 1rem;flex-wrap:wrap}
+.nb{display:grid;grid-template-columns:3.8rem minmax(0,1fr) 4.2rem;gap:1rem;align-items:center;padding:.4rem .9rem;border-radius:.75rem;background:color-mix(in srgb,var(--card) 75%,transparent);margin-top:.45rem}
+.nb b{font:700 1rem Manrope,sans-serif;white-space:nowrap}
+.nb span{text-align:right;font-weight:600;font-size:.875rem}
+.track{position:relative;height:14px;border-radius:9999px;background:var(--high);overflow:hidden}
+.track i{position:absolute;left:0;top:0;bottom:0;border-radius:9999px;background:linear-gradient(90deg,var(--poor) 0%,var(--poor) 22%,var(--fair) 44%,var(--fair) 56%,var(--good) 78%,var(--good) 100%) 0 0/100% 100% no-repeat}
+.scale{display:grid;grid-template-columns:3.8rem minmax(0,1fr) 4.2rem;gap:1rem;padding:0 .9rem;margin-top:.4rem;font-size:.6875rem;color:var(--mute)}
+.scale div{display:flex;justify-content:space-between}
+.title{font:600 1.125rem Inter,sans-serif;margin:0 0 .2rem}
+.fig{position:relative;height:430px;margin-top:.8rem}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;cursor:pointer;touch-action:pan-y}
+svg text{font:500 12px Inter,sans-serif;fill:var(--mute)}
+svg .bl{font:700 14px Manrope,sans-serif;fill:var(--on)}
+input[type=range]{width:100%;height:44px;background:none;-webkit-appearance:none;appearance:none;margin-top:.4rem}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:var(--high)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,var(--p),var(--pc));margin-top:-9px}
+input[type=range]::-moz-range-track{height:4px;border-radius:4px;background:var(--high)}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border:0;border-radius:50%;background:var(--p)}
+.hour{font:800 3.5rem/1 Manrope,sans-serif;letter-spacing:-.04em;margin:.6rem 0 .2rem;white-space:nowrap}
+.sky{color:var(--mute);margin:0 0 .3rem}
+.iono{color:var(--mute);font-size:.8125rem;margin:0 0 1rem}
+.rows{display:grid;gap:.4rem}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 .7rem;padding:.5rem .8rem;background:var(--card);border-radius:.75rem}
+.dot{width:12px;height:12px;border-radius:50%;margin-top:.35rem;display:inline-block}
+.row b{font:700 1rem Manrope,sans-serif}
+.row span{grid-column:2;color:var(--mute);font-size:.8125rem;line-height:1.4}
+.row b{font-size:.9375rem}
+h2{font:600 1.125rem Inter,sans-serif;margin:2.75rem 0 1rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(12.5rem,1fr));gap:1rem}
+.card{background:color-mix(in srgb,var(--card) 88%,transparent);border-radius:1rem;padding:1.4rem;transition:background .2s}
+.card:hover{background:var(--bright)}
+.fig2{font:800 2.25rem/1 Manrope,sans-serif;letter-spacing:-.04em;margin:.5rem 0 .3rem;white-space:nowrap}
+.fig2 small{display:block;font:500 .8125rem/1.4 Inter,sans-serif;color:var(--mute);letter-spacing:0;margin-top:.35rem;white-space:normal}
+.note{color:var(--mute);font-size:.875rem;margin:.5rem 0 0}
+.na{color:var(--mute)}
+.kp{display:flex;align-items:flex-end;gap:3px;height:72px;margin:.9rem 0 .3rem;position:relative}
+.kp i{flex:1;border-radius:3px 3px 0 0;min-height:2px;background:var(--p);opacity:.85}
+.kp i.pr{background:none;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--p) 70%,transparent)}
+.kp i.hot{background:var(--poor)}
+.kp i.pr.hot{background:none;box-shadow:inset 0 0 0 1px var(--poor)}
+.kp hr{position:absolute;left:0;right:0;margin:0;border:0;border-top:1px dashed var(--ghost)}
+.kp hr.you{border-top-color:color-mix(in srgb,var(--fair) 60%,transparent)}
+.axis{display:flex;justify-content:space-between;font-size:.6875rem;color:var(--mute)}
+.spark{width:100%;height:56px;display:block;margin:.6rem 0 .2rem}
+.bands{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:1rem}
+.band{border-radius:1rem;padding:1.4rem;background:color-mix(in srgb,var(--card) 88%,transparent)}
+.band h3{font:800 1.6rem/1 Manrope,sans-serif;letter-spacing:-.04em;margin:.2rem 0 .6rem;display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+.band h3 em{font:600 .875rem Inter,sans-serif;font-style:normal;padding:.25rem .7rem;border-radius:9999px}
+.band dl{margin:.8rem 0 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:.4rem .9rem;font-size:.875rem}
+.band dt{color:var(--mute)}
+.band dd{margin:0}
+footer{padding-block:2.75rem 3rem;font-size:.75rem;color:var(--mute);display:grid;gap:.8rem;max-width:80ch}
+footer ul{margin:0;padding-left:1.1rem}
+footer a{color:var(--p)}
+@media(max-width:860px){.lens{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){header{grid-template-columns:minmax(0,1fr)}.ctl{justify-items:start}.loc,.chips{justify-content:flex-start}.panel{padding:1rem}.lens{padding:.5rem}.fig{height:390px}.nb{grid-template-columns:3.2rem minmax(0,1fr) 3.4rem;gap:.6rem;padding:.35rem .6rem}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <p class="label" id="where">Locator JO54</p>
+    <h1 id="date">Today</h1>
+    <div class="verdict"><span class="big" id="verdict">…</span><span class="sub" id="summary">Fetching live space weather…</span></div>
+  </div>
+  <div class="ctl">
+    <form class="loc" id="locform">
+      <input id="locator" value="JO54" maxlength="6" autocomplete="off" spellcheck="false" aria-label="Maidenhead locator">
+      <button class="btn" type="submit">Set</button>
+      <button class="btn ghost" type="button" id="gps">Use my location</button>
+    </form>
+    <div class="chips" role="group" aria-label="Mode">
+      <button class="chip" data-m="cw" aria-pressed="false">CW</button>
+      <button class="chip" data-m="ssb" aria-pressed="true">SSB</button>
+      <button class="chip" data-m="ft8" aria-pressed="false">FT8</button>
+    </div>
+  </div>
+</header>
+
+<p class="warn" id="warn" hidden></p>
+
+<section class="now glass" aria-label="Right now">
+  <div class="nowhead"><p class="title">Right now</p><p class="label" id="nowlabel"></p></div>
+  <div id="nowbars"></div>
+  <div class="scale" aria-hidden="true"><span></span><div><span>Poor</span><span>Fair</span><span>Good</span></div><span></span></div>
+  <p class="label" style="margin-top:.6rem">Bar length is how good the band is this hour. The colour where a bar ends matches its verdict.</p>
+</section>
+
+<section class="lens" aria-label="Day lens">
+  <div class="panel glass">
+    <p class="title">Today, hour by hour</p>
+    <p class="label">Bands in metres, hours in your local time. Tap an hour, or slide.</p>
+    <div class="fig" id="fig"><svg id="svg" role="img" aria-label="Band conditions by hour"></svg></div>
+    <input type="range" id="hr" min="0" max="23" step="1" value="12" aria-label="Hour">
+  </div>
+  <div class="panel glass" aria-live="polite">
+    <p class="label" id="when">Selected hour</p>
+    <p class="hour" id="hourbig">12:00</p>
+    <p class="sky" id="sky"></p>
+    <p class="iono" id="ionoline"></p>
+    <div class="rows" id="rows"></div>
+  </div>
+</section>
+
+<h2>Bands today, best first</h2>
+<div class="bands" id="bands"></div>
+
+<h2>Space weather</h2>
+<div class="grid">
+  <div class="card"><p class="title">Planetary Kp</p><p class="fig2" id="kpbig">–</p>
+    <div class="kp" id="kp"></div>
+    <div class="axis"><span>−24 h</span><span>now</span><span>+48 h</span></div>
+    <p class="note" id="kpnote"></p></div>
+  <div class="card"><p class="title">Nearest ionosonde</p><p class="fig2" id="ionobig">–</p>
+    <p class="note" id="iononote">Looking for the nearest station…</p></div>
+  <div class="card"><p class="title">Solar flux</p><p class="fig2" id="sfibig">–</p>
+    <svg class="spark" id="spark" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <div class="axis" id="sfiaxis"></div>
+    <p class="note" id="sfinote"></p></div>
+  <div class="card"><p class="title">Flares and solar wind</p><p class="fig2" id="flarebig">–</p>
+    <p class="note" id="flarenote"></p></div>
+  <div class="card"><p class="title">Aurora</p><p class="fig2" id="aurbig">–</p>
+    <p class="note" id="aurnote"></p></div>
+</div>
+
+<footer>
+  <div><button class="btn ghost" id="refresh">Refresh now</button> <span id="updated"></span></div>
+  <ul id="sources"></ul>
+  <p>The hour squares come from a simple model: a daily foF2 curve set by the solar flux, the sun's height at your locator and the season, scaled to the nearest ionosonde when it is within 1600 km and reporting. D-layer absorption follows the sun's height, and storm damage grows with Kp and your geomagnetic latitude. It is a guide, not a prediction service. Receive-only: this page never talks to a radio.</p>
+  <p>Data: NOAA Space Weather Prediction Center; ionosondes from GIRO via <a href="https://prop.kc2g.com/">prop.kc2g.com</a>. By Paul Harrison, DJ0CU / G4ADF. More tools at <a href="https://sparks72.github.io/">sparks72.github.io</a>.</p>
+</footer>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const rad=Math.PI/180,H=36e5;
+const COL=['var(--poor)','var(--fair)','var(--good)'],WORD=['Poor','Fair','Good'];
+const BONUS={ssb:0,cw:.4,ft8:.8};
+const BANDS=[[160,1.84],[80,3.6],[60,5.36],[40,7.1],[30,10.12],[20,14.1],[17,18.1],[15,21.1],[12,24.9],[10,28.3]].map(([id,f])=>({id:String(id),f,w:clamp(.75-.02*f,.15,.75)}));
+const NOAA='https://services.swpc.noaa.gov/';
+const SRC={
+  kp:[NOAA+'products/noaa-planetary-k-index-forecast.json','Kp observed and forecast'],
+  sfi:[NOAA+'text/daily-solar-indices.txt','Solar flux and sunspots'],
+  fc:[NOAA+'text/3-day-forecast.txt','3-day forecast (blackout odds)'],
+  wind:[NOAA+'products/summary/solar-wind-speed.json','Solar wind speed'],
+  mag:[NOAA+'products/summary/solar-wind-mag-field.json','Solar wind magnetic field'],
+  iono:['https://prop.kc2g.com/api/stations.json','Ionosondes']
+};
+let D={},ST={},LOC=null,LOCS='JO54',mode='ssb',sel=12,M=null;
+try{const s=localStorage.getItem('rw-loc');if(s)LOCS=s;const m=localStorage.getItem('rw-mode');if(m in BONUS)mode=m}catch(e){}
+
+function loc2ll(s){s=String(s).trim().toUpperCase();if(!/^[A-R]{2}[0-9]{2}([A-X]{2})?$/.test(s))return null;
+  let lon=(s.charCodeAt(0)-65)*20-180+(+s[2])*2,lat=(s.charCodeAt(1)-65)*10-90+(+s[3]);
+  if(s.length===6){lon+=(s.charCodeAt(4)-65)/12+1/24;lat+=(s.charCodeAt(5)-65)/24+1/48}else{lon+=1;lat+=.5}
+  return{lat,lon}}
+function ll2loc(lat,lon){lon+=180;lat+=90;const c=n=>String.fromCharCode(65+n);
+  return c(Math.floor(lon/20))+c(Math.floor(lat/10))+Math.floor(lon%20/2)+Math.floor(lat%10)+c(Math.floor(lon%2*12)).toLowerCase()+c(Math.floor(lat%1*24)).toLowerCase()}
+function km(a,b,c,d){const x=Math.sin((c-a)*rad/2)**2+Math.cos(a*rad)*Math.cos(c*rad)*Math.sin((d-b)*rad/2)**2;return 12742*Math.asin(Math.sqrt(x))}
+function sun(t,lat,lon){const d=t/864e5-10957.5,g=(357.529+.98560028*d)*rad,q=280.459+.98564736*d;
+  const L=(q+1.915*Math.sin(g)+.02*Math.sin(2*g))*rad,e=(23.439-3.6e-7*d)*rad;
+  const ra=Math.atan2(Math.cos(e)*Math.sin(L),Math.cos(L)),dec=Math.asin(Math.sin(e)*Math.sin(L));
+  const ha=((18.697374558+24.06570982441908*d)%24)*15*rad+lon*rad-ra;
+  return{el:Math.asin(Math.sin(lat*rad)*Math.sin(dec)+Math.cos(lat*rad)*Math.cos(dec)*Math.cos(ha))/rad,dec:dec/rad}}
+function geomag(lat,lon){const pl=80.8*rad,pn=-72.8*rad;
+  return Math.asin(Math.sin(lat*rad)*Math.sin(pl)+Math.cos(lat*rad)*Math.cos(pl)*Math.cos(lon*rad-pn))/rad}
+const tm=t=>new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+const hh=h=>String(h).padStart(2,'0')+':00';
+const fix=(x,n=1)=>Number(x).toFixed(n);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+async function get(url,text){const c=new AbortController(),to=setTimeout(()=>c.abort(),15000);
+  try{const r=await fetch(url,{signal:c.signal,cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);return text?await r.text():await r.json()}finally{clearTimeout(to)}}
+
+async function load(){
+  $('updated').textContent='Updating…';
+  const jobs={
+    kp:async()=>(await get(SRC.kp[0])).filter(r=>r&&r.time_tag).map(r=>({t:Date.parse(r.time_tag+'Z'),kp:+r.kp,obs:r.observed!=='predicted',g:r.noaa_scale})),
+    sfi:async()=>(await get(SRC.sfi[0],1)).split('\n').filter(l=>/^\d{4} \d{2} \d{2}/.test(l)).map(l=>{const p=l.trim().split(/\s+/);return{d:`${+p[2]} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+p[1]-1]}`,sfi:+p[3],ssn:+p[4]}}).slice(-7),
+    fc:async()=>{const x=await get(SRC.fc[0],1),m=x.match(/^R1-R2\s+(\d+)%\s+(\d+)%\s+(\d+)%/m),r3=x.match(/^R3 or greater\s+(\d+)%/m);if(!m)throw new Error('format');return{r12:[+m[1],+m[2],+m[3]],r3:r3?+r3[1]:null}},
+    wind:async()=>{const a=await get(SRC.wind[0]);return{v:+a[0].proton_speed,t:Date.parse(a[0].time_tag)}},
+    mag:async()=>{const a=await get(SRC.mag[0]);return{bt:+a[0].bt,bz:+a[0].bz_gsm}},
+    iono:async()=>(await get(SRC.iono[0])).filter(s=>s&&s.station&&s.fof2>0).map(s=>{let lon=+s.station.longitude;if(lon>180)lon-=360;
+      return{name:s.station.name,code:s.station.code,lat:+s.station.latitude,lon,fof2:+s.fof2,mufd:s.mufd>0?+s.mufd:null,t:Date.parse(s.time),cs:+s.cs}})
+  };
+  const keys=Object.keys(jobs),res=await Promise.allSettled(keys.map(k=>jobs[k]()));
+  res.forEach((r,i)=>{const k=keys[i];if(r.status==='fulfilled'&&r.value&&(!Array.isArray(r.value)||r.value.length)){D[k]=r.value;ST[k]='ok'}else{ST[k]=D[k]?'stale':'fail'}});
+  $('updated').textContent='Updated '+tm(Date.now());
+  render();
+}
+
+function kpAt(t){const a=D.kp;if(!a)return 2;let v=a[0].kp;for(const r of a){if(r.t<=t)v=r.kp;else break}return v}
+
+function model(){
+  const{lat,lon}=LOC,day0=new Date();day0.setHours(0,0,0,0);const t0=+day0,now=Date.now();
+  const SFI=D.sfi?D.sfi[D.sfi.length-1].sfi:110;
+  let rise=null,set=null,noonEl=-90,prev=null;
+  for(let m=0;m<=1440;m+=2){const t=t0+m*6e4,{el}=sun(t,lat,lon);if(el>noonEl)noonEl=el;
+    if(prev!==null){if(prev<-.833&&el>=-.833)rise=t;if(prev>=-.833&&el<-.833)set=t}prev=el}
+  const dec=sun(t0+12*H,lat,lon).dec,sfac=dec/23.44*(lat>=0?1:-1);
+  const latf=clamp(1+.006*(54-Math.abs(lat)),.8,1.3);
+  const fD=(3+.033*SFI)*(1-.08*sfac)*latf,fN=(1.8+.01*SFI+.9*Math.max(0,sfac))*latf;
+  const sNoon=Math.max(.08,Math.sin(Math.max(noonEl,4.6)*rad));
+  const fo=t=>{const el=sun(t-H,lat,lon).el;return fN+(fD-fN)*Math.sqrt(clamp(Math.sin(Math.max(el,0)*rad)/sNoon))};
+  const phim=geomag(lat,lon),kStart=3+(56-Math.abs(phim))/3;
+  let r=1,mr=3.2,io=null;
+  if(D.iono){io=D.iono.map(s=>({...s,km:km(lat,lon,s.lat,s.lon),ageH:(now-s.t)/H})).filter(s=>s.ageH<6).sort((a,b)=>a.km-b.km)[0]||null;
+    if(io&&io.km<1600&&io.ageH<3){r=clamp(io.fof2/fo(io.t),.6,1.6);if(io.mufd)mr=clamp(io.mufd/io.fof2,2.6,3.8)}}
+  const used=r!==1||mr!==3.2;
+  const hours=[];
+  for(let h=0;h<24;h++){const t=t0+(h+.5)*H,el=sun(t,lat,lon).el,kp=kpAt(t),s=clamp((kp-kStart)/3);
+    const f2=fo(t)*r*(1-.2*s),muf=f2*mr,dx=muf*1.15,sinE=Math.max(0,Math.sin(el*rad));
+    const b=BANDS.map(B=>{const gN=clamp((f2-.85*B.f)/(.3*B.f)),gS=clamp((dx-B.f)/(.25*B.f)),reach=Math.max(gN,gS);
+      const A=55*sinE**.75/(B.f+1.3)**2*(1+.004*(SFI-100));
+      let q=3*reach*clamp(1-A)*(1-B.w*s);if(reach>.2)q+=BONUS[mode];
+      return{q:clamp(q,0,3),gN,gS,A,reach}});
+    hours.push({t,el,kp,s,f2,muf,dx,b})}
+  return{hours,rise,set,noonEl,SFI,phim,kStart,io,used,t0}
+}
+const cls=q=>q>=2?2:q>=1?1:0;
+
+function note(i,hr){const B=BANDS[i],b=hr.b[i];const tw=hr.el>-8&&hr.el<4;
+  if(b.reach<.2)return B.f>hr.dx?`Above the MUF (about ${fix(hr.dx)} MHz on long hops): signals pass through`:'Closed';
+  if(b.A>.55)return `D-layer absorption, sun ${fix(hr.el,0)}° up`;
+  if(hr.s>.3)return 'Disturbed field: flutter and extra absorption';
+  if(tw)return 'Greyline: low absorption, good for long-path DX';
+  if(b.gN>.5)return `NVIS open: foF2 about ${fix(hr.f2)} MHz covers 0–300 km`;
+  if(B.f>=14)return `Open for DX: long-hop MUF about ${fix(hr.dx)} MHz`;
+  return `Skip zone close in; MUF about ${fix(hr.muf)} MHz carries 500–3000 km`}
+
+function runs(arr){const out=[];let s=null;arr.forEach((ok,h)=>{if(ok&&s===null)s=h;if((!ok||h===23)&&s!==null){const e=ok?24:h;out.push([s,e]);s=null}});
+  if(out.length>1&&out[0][0]===0&&out[out.length-1][1]===24){const l=out.pop();out[0]=[l[0],out[0][1]+24]}
+  const f=n=>String(n%24).padStart(2,'0');return out.sort((a,b)=>(b[1]-b[0])-(a[1]-a[0])).slice(0,2).map(([a,b])=>b-a>=24?'All day':b>24?`${f(a)}h to ${f(b)}h overnight`:`${f(a)}–${f(b)}h`)}
+
+function draw(){if(!M)return;const fig=$('fig'),s=$('svg'),W=fig.clientWidth,Hh=fig.clientHeight;
+  const L=W<520?40:52,R=8,T=30,Bm=26,cw=(W-L-R)/24,rh=(Hh-T-Bm)/BANDS.length,pad=Math.min(6,rh*.14),x=h=>L+h*cw,top=T-6,ht=Hh-T-Bm+6;let o='';
+  M.hours.forEach((hr,h)=>{const e=hr.el;const c=e>0?`rgba(94,180,255,${fix(.06+.16*clamp(e/40),2)})`:e>-12?`rgba(255,207,107,${fix(.10*(1+e/12),2)})`:'';
+    if(c)o+=`<rect x="${x(h)}" y="${top}" width="${cw+.5}" height="${ht}" fill="${c}"/>`});
+  const now=Date.now(),hx=t=>x((t-M.t0)/H);
+  if(M.rise)o+=`<text x="${clamp(hx(M.rise),L+20,W-30)}" y="14" text-anchor="middle">☀ ${tm(M.rise)}</text>`;
+  if(M.set)o+=`<text x="${clamp(hx(M.set),L+20,W-30)}" y="14" text-anchor="middle">${tm(M.set)} ☾</text>`;
+  BANDS.forEach((B,i)=>{const y=T+i*rh,g=Math.max(2,cw*.12);o+=`<text class="bl" x="0" y="${y+rh/2+5}">${B.id}</text>`;
+    M.hours.forEach((hr,h)=>{const q=hr.b[i].q;o+=`<rect x="${x(h)+g/2}" y="${y+pad}" width="${cw-g}" height="${rh-2*pad}" rx="${Math.min(6,cw/4)}" fill="${COL[cls(q)]}" fill-opacity="${fix(.18+.62*q/3,2)}"/>`})});
+  o+=`<rect x="${x(sel)}" y="${T-2}" width="${cw}" height="${Hh-T-Bm+2}" rx="6" fill="none" stroke="#f2f0f3" stroke-opacity=".55" stroke-width="1.5"/>`;
+  if(now>=M.t0&&now<M.t0+24*H){const nx=hx(now);o+=`<line x1="${nx}" x2="${nx}" y1="${top}" y2="${Hh-Bm+2}" stroke="var(--p)" stroke-width="2"/><circle cx="${nx}" cy="${Hh-Bm+2}" r="4" fill="var(--p)"/>`}
+  const step=W<520?6:3;for(let h=0;h<24;h+=step)o+=`<text x="${x(h)+cw/2}" y="${Hh-6}" text-anchor="middle">${String(h).padStart(2,'0')}</text>`;
+  s.innerHTML=o;$('hr').style.marginLeft=L+'px';$('hr').style.width=`calc(100% - ${L+R}px)`}
+
+function readout(){if(!M)return;const hr=M.hours[sel],cur=new Date().getHours()===sel;
+  $('hourbig').textContent=hh(sel);$('hr').value=sel;
+  $('when').textContent=cur?'Now':'Selected hour';
+  const e=hr.el;$('sky').textContent=e>10?`Sun ${fix(e,0)}° up`:e>0?`Low sun, ${fix(e,0)}° up`:e>-12?'Twilight: greyline':'Dark sky';
+  $('ionoline').textContent=`foF2 about ${fix(hr.f2)} MHz, MUF(3000) about ${fix(hr.muf)} MHz · ${M.used?'model scaled to '+M.io.name:'model only'}`;
+  const r=BANDS.map((B,i)=>({B,i,q:hr.b[i].q})).sort((a,b)=>b.q-a.q);
+  $('rows').innerHTML=r.map(({B,i,q})=>`<div class="row"><i class="dot" style="background:${COL[cls(q)]}"></i><b>${B.id} m · ${WORD[cls(q)]}</b><span>${note(i,hr)}</span></div>`).join('')}
+
+function render(){
+  LOC=loc2ll(LOCS)||loc2ll('JO54');M=model();const now=Date.now();
+  $('locator').value=LOCS;
+  $('where').textContent=`Locator ${LOCS} · ${fix(Math.abs(LOC.lat))}° ${LOC.lat>=0?'N':'S'}, ${fix(Math.abs(LOC.lon))}° ${LOC.lon>=0?'E':'W'} · geomagnetic ${fix(M.phim,0)}°`;
+  $('date').textContent=new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
+  document.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.m===mode));
+  // bands, best first
+  const B2=BANDS.map((B,i)=>{const qs=M.hours.map(h=>h.b[i].q),good=qs.filter(q=>q>=2).length;return{B,i,good,win:runs(qs.map(q=>q>=2)),fair:runs(qs.map(q=>q>=1))}}).sort((a,b)=>b.good-a.good);
+  $('bands').innerHTML=B2.map(({B,good,win,fair})=>{const k=good>=12?2:good>=6?1:0;
+    return `<div class="band"><span class="label">${B.f} MHz</span><h3>${B.id} m <em style="background:color-mix(in srgb,${COL[k]} 22%,transparent);color:${COL[k]}">${WORD[k]}</em></h3>
+    <p class="note">${good} good hours in ${mode.toUpperCase()}</p>
+    <dl><dt>Best</dt><dd>${win.length?win.join(', '):'No strong window today'}</dd><dt>Usable</dt><dd>${fair.length?fair.join(', '):'Closed most of the day'}</dd></dl></div>`}).join('');
+  // verdict
+  const next=D.kp?D.kp.filter(r=>r.t>=now-3*H&&r.t<now+24*H):[];const kmax=next.length?Math.max(...next.map(r=>r.kp)):null;
+  const sev=kmax===null?-1:kmax-M.kStart,goodH=B2.reduce((a,b)=>a+b.good,0);
+  const top3=B2.slice(0,3).reduce((a,b)=>a+b.good,0);let k=top3>=30?2:top3>=15?1:0;if(sev>=1)k=Math.min(k,1);
+  const v=sev>=2?['Storm','storm']:[WORD[k],sev>=0?'unsettled':'quiet'];
+  $('verdict').textContent=v[0];document.documentElement.dataset.mood=v[1];
+  $('summary').textContent=(kmax===null?'Kp unavailable. ':`Kp up to ${fix(kmax)} in the next 24 h. `)+`Flux ${M.SFI}. ${B2[0].B.id} m leads today${B2[0].win[0]==='All day'?', good all day':B2[0].win[0]?', best '+B2[0].win[0]:''}.`;
+  // warning
+  const w=[];if(D.kp){const g=D.kp.find(r=>r.t>now&&r.t<now+72*H&&r.kp>=5);if(g)w.push(`⚠ Kp ${fix(g.kp)} (${g.g||'G1'}) forecast around ${new Date(g.t).toLocaleString('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'})}: expect absorption and flutter at ${fix(Math.abs(M.phim),0)}° geomagnetic.`);}
+  if(D.fc&&Math.max(...D.fc.r12)>=25)w.push(`⚠ Flare blackouts possible on daylit paths (R1–R2 up to ${Math.max(...D.fc.r12)}% per day).`);
+  $('warn').hidden=!w.length;$('warn').textContent=w.join(' ');
+  const ch=new Date().getHours(),hn=M.hours[ch];
+  $('nowlabel').textContent=`${tm(Date.now())} at ${LOCS}, ${mode.toUpperCase()}`;
+  $('nowbars').innerHTML=BANDS.map((B,i)=>{const q=hn.b[i].q,k=cls(q),w=Math.max(4,q/3*100);
+    return `<div class="nb"><b>${B.id} m</b><div class="track" role="img" aria-label="${B.id} m ${WORD[k]}"><i style="width:${fix(w,1)}%;background-size:${fix(1e4/w,1)}% 100%"></i></div><span style="color:${COL[k]}">${WORD[k]}</span></div>`}).join('');
+  cards();draw();readout();sources();
+}
+
+function cards(){const now=Date.now();
+  if(D.kp){const a=D.kp.filter(r=>r.t>=now-24*H&&r.t<now+48*H);const cur=[...D.kp].reverse().find(r=>r.obs&&r.t<=now);
+    $('kpbig').innerHTML=cur?`${fix(cur.kp)}<small>latest, ${tm(cur.t)}–${tm(cur.t+3*H)}</small>`:'–';
+    const sc=v=>clamp(v/9)*100;
+    $('kp').innerHTML=a.map(r=>`<i class="${r.obs?'':'pr'} ${r.kp>=M.kStart?'hot':''}" style="height:${Math.max(3,sc(r.kp))}%" title="Kp ${fix(r.kp)} ${tm(r.t)}"></i>`).join('')+`<hr style="bottom:${sc(5)}%" title="G1 storm"><hr class="you" style="bottom:${sc(M.kStart)}%" title="Felt at your latitude">`;
+    $('kpnote').textContent=`Hollow bars are forecast. Dashed lines: Kp ${fix(M.kStart)}, where trouble starts at your latitude, and Kp 5, a G1 storm.`;
+  }else{$('kpbig').innerHTML='<span class="na">No data</span>';$('kpnote').textContent='NOAA Kp feed not reachable. The hour squares assume a quiet field.'}
+  const io=M.io;
+  if(io){$('ionobig').innerHTML=`${fix(io.fof2)}<small>MHz foF2</small>`;
+    $('iononote').textContent=`${io.name} (${io.code}), ${Math.round(io.km)} km away, ${tm(io.t)}${io.mufd?`, MUF(3000) ${fix(io.mufd)} MHz`:''}. `+(io.km>=1600?'Too far to scale your model.':io.ageH>=3?'Too old to scale your model.':`80 m NVIS ${io.fof2>=3.6?'open':'closed'}, 40 m NVIS ${io.fof2>=7.1?'open':'closed'}.`)}
+  else{$('ionobig').innerHTML='<span class="na">No reading</span>';$('iononote').textContent=D.iono?'No station within reach has reported in the last 6 hours.':'Ionosonde feed not reachable. Using the model alone.'}
+  if(D.sfi){const s=D.sfi,l=s[s.length-1],lo=Math.min(...s.map(x=>x.sfi))-5,hi=Math.max(...s.map(x=>x.sfi))+5;
+    $('sfibig').innerHTML=`${l.sfi}<small>SFI · sunspots ${l.ssn}</small>`;
+    const pts=s.map((x,i)=>`${fix(i*100/(s.length-1))},${fix(40-(x.sfi-lo)/(hi-lo)*36)}`).join(' ');
+    $('spark').innerHTML=`<polygon points="0,40 ${pts} 100,40" fill="color-mix(in srgb,var(--p) 15%,transparent)"/><polyline points="${pts}" fill="none" stroke="var(--p)" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
+    $('sfiaxis').innerHTML=`<span>${esc(s[0].d)} · ${s[0].sfi}</span><span>${esc(l.d)} · ${l.sfi}</span>`;
+    const tr=l.sfi-s[0].sfi;$('sfinote').textContent=`${tr>5?'Rising':tr<-5?'Falling':'Steady'} over ${s.length} days. Higher flux lifts the MUF: 30 m gains most, 80 m hardly notices.`}
+  else{$('sfibig').innerHTML='<span class="na">No data</span>';$('sfinote').textContent='Assuming flux 110 for the model.'}
+  if(D.fc){$('flarebig').innerHTML=`${D.fc.r12[0]}%<small>chance of R1–R2 blackout today</small>`}else $('flarebig').innerHTML='<span class="na">–</span>';
+  const wn=[];if(D.wind)wn.push(`Solar wind ${D.wind.v} km/s${D.wind.v>=550?', fast: a high-speed stream or CME':D.wind.v>=450?', a little elevated':', calm'}`);
+  if(D.mag)wn.push(`Bz ${D.mag.bz} nT${D.mag.bz<=-10?', strongly south: storm fuel':D.mag.bz<=-5?', south: watch Kp':''}`);
+  $('flarenote').textContent=(wn.join('. ')||'Solar wind feed not reachable')+'. Blackouts only hit the daylit side, minutes to an hour.';
+  const kn=D.kp?kpAt(now):null;
+  if(kn!==null){const edge=66.5-2*kn,reach=edge<=Math.abs(M.phim)+2;
+    $('aurbig').innerHTML=`${fix(edge,0)}°<small>oval edge, geomagnetic (about)</small>`;
+    $('aurnote').textContent=reach?`Close to your ${fix(Math.abs(M.phim),0)}°: expect auroral absorption and flutter, worst on 80 m and polar paths.`:`Well north of your ${fix(Math.abs(M.phim),0)}°. No auroral absorption expected.`}
+  else{$('aurbig').innerHTML='<span class="na">–</span>';$('aurnote').textContent='Needs Kp.'}
+}
+
+function sources(){$('sources').innerHTML=Object.keys(SRC).map(k=>`<li>${SRC[k][1]}: ${ST[k]==='ok'?'live':ST[k]==='stale'?'last good copy (latest fetch failed)':'not reachable'}</li>`).join('')}
+
+$('svg').addEventListener('pointerdown',e=>{const r=$('svg').getBoundingClientRect(),L=r.width<520?40:52,cw=(r.width-L-8)/24,h=Math.floor((e.clientX-r.left-L)/cw);if(h>=0&&h<24){sel=h;draw();readout()}});
+$('hr').addEventListener('input',e=>{sel=+e.target.value;draw();readout()});
+document.querySelectorAll('.chip').forEach(c=>c.addEventListener('click',()=>{mode=c.dataset.m;try{localStorage.setItem('rw-mode',mode)}catch(e){}render()}));
+$('locform').addEventListener('submit',e=>{e.preventDefault();const v=$('locator').value.trim();if(!loc2ll(v)){$('locator').setAttribute('aria-invalid','true');return}
+  $('locator').removeAttribute('aria-invalid');LOCS=v.length===6?v.slice(0,4).toUpperCase()+v.slice(4).toLowerCase():v.toUpperCase();try{localStorage.setItem('rw-loc',LOCS)}catch(e){}render()});
+$('locator').addEventListener('input',()=>$('locator').removeAttribute('aria-invalid'));
+$('gps').addEventListener('click',()=>{if(!navigator.geolocation){$('gps').textContent='Not available';return}
+  $('gps').textContent='Locating…';navigator.geolocation.getCurrentPosition(p=>{LOCS=ll2loc(p.coords.latitude,p.coords.longitude);try{localStorage.setItem('rw-loc',LOCS)}catch(e){}$('gps').textContent='Use my location';render()},
+  ()=>{$('gps').textContent='Location refused'},{timeout:15000})});
+$('refresh').addEventListener('click',load);
+const ro=new ResizeObserver(()=>draw());ro.observe($('fig'));
+sel=new Date().getHours();
+render();load();setInterval(load,15*6e4);
+}
+</script>
+</body>
+</html>
